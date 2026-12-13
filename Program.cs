@@ -1,3 +1,4 @@
+
 using System.Text;
 using CampusConnect.API.Data;
 using CampusConnect.API.Services;
@@ -11,13 +12,19 @@ var builder = WebApplication.CreateBuilder(args);
 // ======================
 // 1. Services
 // ======================
+
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 
 // Swagger + JWT support in UI
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "CampusConnect.API", Version = "v1" });
+    c.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "CampusConnect.API",
+        Version = "v1"
+    });
+
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Description = "JWT Authorization header. Example: Bearer {token}",
@@ -26,12 +33,17 @@ builder.Services.AddSwaggerGen(c =>
         Type = SecuritySchemeType.ApiKey,
         Scheme = "Bearer"
     });
+
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
             },
             Array.Empty<string>()
         }
@@ -40,11 +52,17 @@ builder.Services.AddSwaggerGen(c =>
 
 // SQLite + EF Core
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlite(
+        builder.Configuration.GetConnectionString("DefaultConnection")
+    ));
 
 // JWT Authentication
-var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key must be configured.");
-if (Encoding.UTF8.GetByteCount(jwtKey) < 32) throw new InvalidOperationException("Jwt:Key must be at least 32 bytes.");
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Jwt:Key must be configured.");
+
+if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("Jwt:Key must be at least 32 bytes.");
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -58,7 +76,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             NameClaimType = System.Security.Claims.ClaimTypes.NameIdentifier,
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(jwtKey)
+            )
         };
     });
 
@@ -72,7 +92,9 @@ builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll", policy =>
-        policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader());
+        policy.AllowAnyOrigin()
+              .AllowAnyMethod()
+              .AllowAnyHeader());
 });
 
 var app = builder.Build();
@@ -80,34 +102,54 @@ var app = builder.Build();
 // ======================
 // 2. Auto-create database
 // ======================
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
     await DatabaseInitializer.InitializeAsync(db);
-    // Bootstrap admin is promoted only when explicitly configured and the account already exists.
-    var adminEmail = app.Configuration["AdminBootstrap:Email"]?.Trim().ToLowerInvariant();
+
+    // Bootstrap admin is promoted only when explicitly configured
+    // and the account already exists.
+    var adminEmail = app.Configuration["AdminBootstrap:Email"]
+        ?.Trim()
+        .ToLowerInvariant();
+
     if (!string.IsNullOrWhiteSpace(adminEmail))
     {
-        var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == adminEmail);
-        if (admin != null && admin.Role != "Admin") { admin.Role = "Admin"; await db.SaveChangesAsync(); }
+        var admin = await db.Users.FirstOrDefaultAsync(
+            u => u.Email == adminEmail
+        );
+
+        if (admin != null && admin.Role != "Admin")
+        {
+            admin.Role = "Admin";
+            await db.SaveChangesAsync();
+        }
     }
 }
 
 // ======================
 // 3. Pipeline
 // ======================
-if (app.Environment.IsDevelopment())
+
+// Swagger in Development or when explicitly enabled
+if (app.Environment.IsDevelopment() ||
+    app.Configuration.GetValue<bool>("EnableSwagger"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
 app.UseCors("AllowAll");
-app.UseStaticFiles(); // Serves uploaded profile images from wwwroot/uploads/profile.
+
+app.UseStaticFiles();
+
 // app.UseHttpsRedirection(); // keep off for easy Android testing
 
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
 
 app.Run();
